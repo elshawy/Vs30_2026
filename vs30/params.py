@@ -19,17 +19,6 @@ class PathsParams:
 
 
 @dataclass
-class SitesParams:
-    """
-    Parameters for measured sites.
-    """
-
-    choices = ["original", "cpt"]
-
-    source: str = "original"
-
-
-@dataclass
 class GridParams:
     """
     Grid parameters for rasterization.
@@ -190,19 +179,11 @@ def load_args():
         type=type(CombinationParams.k),
         default=CombinationParams.k,
     )
-    # measured site arguments
-    arg(
-        "--source",
-        help="measured site dataset",
-        choices=SitesParams.choices,
-        default=SitesParams.source,
-    )
 
     # process arguments
     args = parser.parse_args()
     # argument sets
     p_paths = PathsParams(out=args.out, overwrite=args.overwrite)
-    p_sites = SitesParams(source=args.source)
     p_grid = GridParams(
         xmin=args.xmin,
         xmax=args.xmax,
@@ -225,4 +206,4 @@ def load_args():
     p_terr = TerrainParams()
     p_comb = CombinationParams(stdv_weight=args.stdv_weight, k=args.k)
 
-    return p_paths, p_sites, p_grid, p_ll, p_geol, p_terr, p_comb, args.nproc
+    return p_paths, p_grid, p_ll, p_geol, p_terr, p_comb, args.nproc

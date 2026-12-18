@@ -2,7 +2,6 @@
 Shared model functions for processing GIS data and processing/combining models.
 """
 
-from math import exp
 import os
 import pandas as pd
 import numpy as np
@@ -153,41 +152,6 @@ def combine_tiff(out_dir, filename, grid, opts, a, b):
     o_vs30 = None
     o_stdv = None
     ods = None
-
-
-def cluster_update(prior, sites, letter):
-    # creates a model from the distribution of measured sites as clustered
-    # prior: prior model, values only taken if no measurements available for ID
-    posterior = np.copy(prior)
-    # looping through model IDs
-    for m in range(len(posterior)):
-        vs_sum = 0
-        # add 1 because IDs being used start at 1 in tiffs
-        idtable = sites[sites[f"{letter}id"] == m + 1]
-        clusters = idtable[f"{letter}cluster"].value_counts()
-        # overall N is one per cluster, clusters labeled -1 are individual clusters
-        n = len(clusters)
-        if -1 in clusters.index:
-            n += clusters[-1] - 1
-        if n == 0:
-            continue
-        w = np.repeat(1 / n, len(idtable))
-        for c in clusters.index:
-            cidx = idtable[f"{letter}cluster"] == c
-            ctable = idtable[cidx]
-            if c == -1:
-                # values not part of cluster, weight = 1 per value
-                vs_sum += sum(np.log(ctable.vs30.values))
-            else:
-                # values in cluster, weight = 1 / cluster_size per value
-                vs_sum += sum(np.log(ctable.vs30)) / len(ctable)
-                w[cidx] /= len(ctable)
-        posterior[m, 0] = exp(vs_sum / n)
-        posterior[m, 1] = np.sqrt(
-            sum(w * (np.log(idtable.vs30.values) - vs_sum / n) ** 2)
-        )
-
-    return posterior
 
 
 def _get_wsi_weights(subset, alpha=1):

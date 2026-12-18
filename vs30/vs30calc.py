@@ -17,7 +17,6 @@ from vs30 import (
     model_terrain,
     mvn,
     params,
-    sites_cluster,
     sites_load,
 )
 
@@ -125,7 +124,6 @@ def run_parallel_mvn_table(
 
 def run_vs30calc(
     p_paths: params.PathsParams,
-    p_sites: params.SitesParams,
     p_grid: params.GridParams | None,
     p_ll: params.LLFileParams | None,
     p_geol: params.GeologyParams,
@@ -140,8 +138,6 @@ def run_vs30calc(
     ----------
     p_paths : params.PathsParams
         Paths parameters.
-    p_sites : params.SitesParams
-        Sites parameters.
     p_grid : params.GridParams | None
         Grid parameters.
     p_ll : params.LLFileParams | None
@@ -195,7 +191,7 @@ def run_vs30calc(
     # Measured sites
     # -----------------------------------------------------------------
     logger.info("loading measured sites...")
-    measured_sites = sites_load.load_vs(source=p_sites.source)
+    measured_sites = sites_load.load_vs()
     measured_sites_points = np.column_stack(
         (measured_sites.easting.values, measured_sites.northing.values)
     )
@@ -226,16 +222,9 @@ def run_vs30calc(
         )
 
         # category model from measured sites
-        if p_sites.source == "cpt":
-            measured_sites = sites_cluster.cluster(...)
-            model_table = model_module.model_prior()
-            model_table = model.cluster_update(
-                model_table, measured_sites, model_setup.letter
-            )
-        else:
-            model_table = model.weighted_category_model(
-                measured_sites, f"{model_setup.letter}id"
-            )
+        model_table = model.weighted_category_model(
+            measured_sites, f"{model_setup.letter}id"
+        )
 
         logger.info(f"    took: {time.time() - start_time:.2f}s")
 

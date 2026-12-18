@@ -22,7 +22,7 @@ GDAL needs compiled system libraries, so install it with conda (conda-forge)
 rather than pip.
 
 ```shell
-conda create -n Vs30Map -c conda-forge python=3.11 gdal pyproj numpy pandas scipy scikit-learn
+conda create -n Vs30Map -c conda-forge python=3.11 gdal pyproj numpy pandas scipy
 conda activate Vs30Map
 
 git clone https://github.com/elshawy/Vs30_2026.git
@@ -158,7 +158,6 @@ Used for the grid mode extent, and in point mode for intermediate rasters
 | `--no-ghybrid` | hybrid on | Turn off the geology slope (hybrid) correction. |
 | `--no-stdv-weight` | weighting on | Combine geology and terrain with equal weights (0.5 each) instead of standard-deviation-based weights. |
 | `--k` | `1.0` | Exponent of the combination weight, `w = (sigma^2)^-k`. `k = 1` is inverse-variance weighting. |
-| `--source` | `original` | Measured site set. `original` uses all three CSV files. (`cpt` is not working at the moment.) |
 
 ## Method
 
@@ -217,7 +216,6 @@ vs30/
   model_terrain.py     terrain model
   mvn.py               multivariate normal spatial update
   sites_load.py        measured site loading
-  sites_cluster.py     site clustering (used by --source cpt)
   data_setup.py        packing / extraction of large data files
   data/                input data
 ```

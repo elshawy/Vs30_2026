@@ -26,7 +26,6 @@ def test_vs30calc_regression(n_procs: int):
 
         vs30calc.run_vs30calc(
             p_paths=p_paths,
-            p_sites=params.SitesParams(),
             p_grid=params.GridParams(),
             p_ll=p_ll,
             p_geol=params.GeologyParams(),
