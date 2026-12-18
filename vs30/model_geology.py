@@ -40,45 +40,6 @@ HYBRID_VS30 = [
 HYBRID_SRF = np.array([1, 2,3,4,5,6,7,8,11,12,13,15,16,17]), np.array([0.994,0.963,0.889,0.965,0.951,0.941,0.941,0.793,0.888,0.931,0.752,0.917,0.458,0.84])
 
 
-def model_prior():
-    """
-    ID NAME (id in datasource)
-    0  00_water (not used)
-    1  01_peat
-    2  04_fill
-    3  05_fluvialEstuarine
-    4  06_alluvium
-    5  08_lacustrine
-    6  09_beachBarDune
-    7  10_fan
-    8  11_loess
-    9  12_outwash
-    10 13_floodplain
-    11 14_moraineTill
-    12 15_undifSed
-    13 16_terrace
-    14 17_volcanic
-    15 18_crystalline
-    """
-    # fmt: off
-    return np.array([[161, 0.522], # peat
-                     [198, 0.314],
-                     [239, 0.867],
-                     [323, 0.365],
-                     [326, 0.135],
-                     [339, 0.647],
-                     [360, 0.338],
-                     [376, 0.380],
-                     [399, 0.305],
-                     [448, 0.432],
-                     [453, 0.512],
-                     [455, 0.545],
-                     [458, 0.761],
-                     [635, 0.995],
-                     [750, 0.641]], dtype=np.float32)
-    # fmt: on
-
-
 def model_id(points):
     """
     Returns the category ID index (including 0 for water) for given locations.

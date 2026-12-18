@@ -20,47 +20,6 @@ MODEL_RASTER = os.path.join(os.path.dirname(__file__), "data", "IWAHASHIYAMAZAKI
 MODEL_NODATA = -32767
 
 
-def model_prior():
-    """
-    ID in datasource, name of level
-    01 - Well dissected alpine summits, mountains, etc.
-    02 - Large volcano, high block plateaus, etc.
-    03 - Well dissected, low mountains, etc.
-    04 - Volcanic fan, foot slope of high block plateaus, etc.
-    05 - Dissected plateaus, etc.
-    06 - Basalt lava plain, glaciated plateau, etc.
-    07 - Moderately eroded mountains, lava flow, etc.
-    08 - Desert alluvial slope, volcanic fan, etc.
-    09 - Well eroded plain of weak rocks, etc.
-    10 - Valley, till plain, etc.
-    11 - Eroded plain of weak rocks, etc.
-    12 - Desert plain, delta plain, etc.
-    13 - Incised terrace, etc.
-    14 - Eroded alluvial fan, till plain, etc.
-    15 - Dune, incised terrace, etc.
-    16 - Fluvial plain, alluvial fan, low-lying flat plains, etc.
-    """
-    # position 13 (idx 12) was a guess - Kevin
-    # fmt: off
-    return np.array([[519, 0.3521],
-                     [393, 0.4161],
-                     [547, 0.4695],
-                     [459, 0.3540],
-                     [402, 0.3136],
-                     [345, 0.2800],
-                     [388, 0.4161],
-                     [374, 0.3249],
-                     [497, 0.3516],
-                     [349, 0.2800],
-                     [328, 0.2736],
-                     [297, 0.2931],
-                     [500, 0.5],
-                     [209, 0.1749],
-                     [363, 0.2800],
-                     [246, 0.2206]], dtype=np.float32)
-    # fmt: on
-
-
 def model_id(points):
     """
     Returns the category ID index for given locations.
