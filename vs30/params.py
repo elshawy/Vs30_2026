@@ -74,12 +74,8 @@ class GeologyParams:
 
     letter = "g"
     name = "geology"
-    choices = ["off", "prior", "posterior", "posterior_paper"]
 
-    update: str = "posterior"
-    hybrid: bool = False
-    mod6: bool = False
-    mod13: bool = False
+    hybrid: bool = True
 
 
 @dataclass
@@ -90,9 +86,6 @@ class TerrainParams:
 
     letter = "t"
     name = "terrain"
-    choices = ["off", "prior", "posterior", "posterior_paper"]
-
-    update: str = "posterior"
 
 
 @dataclass
@@ -102,7 +95,7 @@ class CombinationParams:
     """
 
     stdv_weight: bool = True
-    k: float = -1.0
+    k: float = 1.0
 
 
 def load_args():
@@ -182,28 +175,14 @@ def load_args():
     arg(
         "--dy", help="vertical spacing", type=type(GridParams.dy), default=GridParams.dy
     )
-    # model update options
-    arg(
-        "--gupdate",
-        help="geology model updating",
-        choices=GeologyParams.choices,
-        default=GeologyParams.update,
-    )
-    arg(
-        "--tupdate",
-        help="terrain model updating",
-        choices=TerrainParams.choices,
-        default=TerrainParams.update,
-    )
-    # geology model has a few parametric processing options
-    parser.add_argument("--no-g6mod", dest="g6mod", action="store_false")
-    parser.add_argument("--no-g13mod", dest="g13mod", action="store_false")
+    # geology hybrid (slope based) model
     parser.add_argument("--no-ghybrid", dest="ghybrid", action="store_false")
     # combination arguments
     parser.add_argument(
-        "--stdv-weight",
-        help="use standard deviation for model combination",
-        action="store_true",
+        "--no-stdv-weight",
+        dest="stdv_weight",
+        help="combine models without standard deviation based weighting",
+        action="store_false",
     )
     parser.add_argument(
         "--k",
@@ -242,10 +221,8 @@ def load_args():
         )
     else:
         p_ll = None
-    p_geol = GeologyParams(
-        hybrid=args.ghybrid, mod6=args.g6mod, mod13=args.g13mod, update=args.gupdate
-    )
-    p_terr = TerrainParams(update=args.tupdate)
+    p_geol = GeologyParams(hybrid=args.ghybrid)
+    p_terr = TerrainParams()
     p_comb = CombinationParams(stdv_weight=args.stdv_weight, k=args.k)
 
     return p_paths, p_sites, p_grid, p_ll, p_geol, p_terr, p_comb, args.nproc

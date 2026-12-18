@@ -1,0 +1,24 @@
+{
+  "IWAHASHIYAMAZAKI22.tif": {
+    "size": 827917893,
+    "sha256": "1b134cca292ca0d4be440465aeb03c7e749c13568266becc26f0cdabeaf4f23e",
+    "parts": [
+      "IWAHASHIYAMAZAKI22.tif.xz.part00"
+    ]
+  },
+  "slope.tif": {
+    "size": 1993892911,
+    "sha256": "486f479624c30073e663c8e901b129bccc2f98b94627aef8d41aaa3bf856ab4b",
+    "parts": [
+      "slope.tif.xz.part00",
+      "slope.tif.xz.part01"
+    ]
+  },
+  "QMAP/NZL_GNS_Classified_Polygons_V4.shp": {
+    "size": 115969176,
+    "sha256": "321d314e64e8c66083d66a13ba160895c255e002a7aab0566a44b4d37d89bd1f",
+    "parts": [
+      "NZL_GNS_Classified_Polygons_V4.shp.xz.part00"
+    ]
+  }
+}

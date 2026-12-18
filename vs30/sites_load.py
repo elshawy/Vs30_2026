@@ -40,7 +40,7 @@ from scipy.spatial import distance_matrix
 
 data = os.path.join(
     os.path.dirname(__file__),
-    "data/updated"
+    "data", "Vs30_DATA"
 )
 
 DATA_NSHM = os.path.join(

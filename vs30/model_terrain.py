@@ -8,12 +8,14 @@ from subprocess import call
 import numpy as np
 from osgeo import gdal
 
+from vs30.data_setup import ensure_data
 from vs30.model import ID_NODATA, interpolate_raster, resample_raster
 
 gdal.UseExceptions()
+ensure_data()  # extract large data files from vs30/data/archive if missing
 
 # input location
-MODEL_RASTER = os.path.join(os.path.dirname(__file__), "data", "IwahashiPike22.tif")
+MODEL_RASTER = os.path.join(os.path.dirname(__file__), "data", "IWAHASHIYAMAZAKI22.tif")
 # for output model
 MODEL_NODATA = -32767
 
@@ -56,30 +58,6 @@ def model_prior():
                      [209, 0.1749],
                      [363, 0.2800],
                      [246, 0.2206]], dtype=np.float32)
-    # fmt: on
-
-
-def model_posterior_paper():
-    """
-    Posterior model from the paper.
-    """
-    # fmt: off
-    return np.array([[519, 0.5],
-                     [393, 0.5],
-                     [547, 0.5],
-                     [459, 0.5],
-                     [323.504047697085, 0.407430975749267],
-                     [300.639538792274, 0.306594194335118],
-                     [535.786417756242, 0.380788655293195],
-                     [514.970575501527, 0.380788655293195],
-                     [284.470950299338, 0.360555127546399],
-                     [317.368444092771, 0.33166247903554],
-                     [266.870166096091, 0.4],
-                     [297, 0.5],
-                     [216.62368022053, 0.254950975679639],
-                     [241.80869962047, 0.307482445914323],
-                     [198.64481157494, 0.205256370217328],
-                     [202.125866002814, 0.206820130727133]], dtype=np.float32)
     # fmt: on
 
 

@@ -1,21 +1,21 @@
 """
 Geology model functions based on GNS QMAP geology categories and AhdiAk values.
 """
-from copy import deepcopy
 import os
 
 import numpy as np
 from osgeo import gdal, ogr, osr
 
+from vs30.data_setup import ensure_data
 from vs30.model import ID_NODATA, interpolate_raster, resample_raster
 
 gdal.UseExceptions()
+ensure_data()  # extract large data files from vs30/data/archive if missing
 
 data = os.path.join(os.path.dirname(__file__), "data")
-QMAP = os.path.join(data, "qmap5", "NZL_GNS_Classified_Polygons_V4.shp")
+QMAP = os.path.join(data, "QMAP", "NZL_GNS_Classified_Polygons_V4.shp")
 #QMAP = os.path.join(data, "qmap4", "NZL_GNS_Classified_Polygons_V3.shp")
-COAST = os.path.join(data, "coast", "nz-coastlines-and-islands-polygons-topo-1500k.shp")
-SLOPE = os.path.join(data, "Slope_V26.tif")
+SLOPE = os.path.join(data, "slope.tif")
 SLOPE_NODATA = -9999
 MODEL_NODATA = -32767
 # hybrid model vs30 based on interpolation of slope
@@ -76,29 +76,6 @@ def model_prior():
                      [458, 0.761],
                      [635, 0.995],
                      [750, 0.641]], dtype=np.float32)
-    # fmt: on
-
-
-def model_posterior_paper():
-    """
-    Posterior model from the paper.
-    """
-    # fmt: off
-    return np.array([[162.892120019443, 0.301033220758108],
-                     [272.512711921894, 0.280305955290694],
-                     [199.502400319993, 0.438753673163297],
-                     [271.050623687222, 0.243486579272276],
-                     [326, 0.5],
-                     [204.373998521848, 0.232196981798137],
-                     [246.6138371423, 0.344601218802256],
-                     [472.749388885179, 0.354562104171167],
-                     [399, 0.5],
-                     [197.472849225266, 0.202629769603115],
-                     [453, 0.512],
-                     [455, 0.545],
-                     [335.279503497185, 0.602886888230288],
-                     [635, 0.995],
-                     [690.974348966211, 0.446036993981441]], dtype=np.float32)
     # fmt: on
 
 
@@ -164,72 +141,11 @@ def model_id_map(paths, grid):
     return path
 
 
-def _full_land_grid(grid):
-    """
-    Extends grid for full land coverage.
-    """
-    landgrid = deepcopy(grid)
-    gridmod = False
-    if grid.xmin > 1060050:
-        landgrid.xmin -= np.ceil((grid.xmin - 1060050) / grid.dx) * grid.dx
-        gridmod = True
-    if grid.xmax < 2120050:
-        landgrid.xmax += np.ceil((2120050 - grid.xmax) / grid.dx) * grid.dx
-        gridmod = True
-    if grid.ymin > 4730050:
-        landgrid.ymin -= np.ceil((grid.ymin - 4730050) / grid.dy) * grid.dy
-        gridmod = True
-    if grid.ymax < 6250050:
-        landgrid.ymax += np.ceil((6250050 - grid.ymax) / grid.dy) * grid.dy
-        gridmod = True
-
-    return landgrid, gridmod
-
-
-def coast_distance_map(paths, grid):
-    """
-    Calculate coast distance needed for G06 and G13 mods.
-    """
-    path = os.path.join(paths.out, "coast.tif")
-    if os.path.isfile(path):
-        return path
-
-    # algorithm requires full land coverage
-    landgrid, gridmod = _full_land_grid(grid)
-    # only need UInt16 (~65k max val) because coast only used 8->20k
-    ds = gdal.Rasterize(
-        path,
-        COAST,
-        creationOptions=["COMPRESS=DEFLATE", "BIGTIFF=YES"],
-        outputBounds=[landgrid.xmin, landgrid.ymin, landgrid.xmax, landgrid.ymax],
-        xRes=landgrid.dx,
-        yRes=landgrid.dy,
-        noData=0,
-        burnValues=1,
-        outputType=gdal.GetDataTypeByName("UInt16"),
-    )
-    # distance calculation from outside polygons (0 value)
-    band = ds.GetRasterBand(1)
-    band.SetDescription("Distance to Coast (m)")
-    # ComputeProximity doesn't respect any NODATA options (writing into self though)
-    ds = gdal.ComputeProximity(band, band, ["VALUES=0", "DISTUNITS=GEO"])
-    band = None
-    ds = None
-
-    if gridmod:
-        # had to extend for land coverage, cut down to wanted size
-        resample_raster(
-            path, path, grid.xmin, grid.xmax, grid.ymin, grid.ymax, grid.dx, grid.dy
-        )
-
-    return path
-
-
 def slope_map(paths, grid):
     """
     Calculate slope at map points by resampling / resizing origin slope map.
     """
-    dst = os.path.join(paths.out, "Slope_V26.tif")
+    dst = os.path.join(paths.out, "slope.tif")
     if os.path.isfile(dst):
         return dst
     resample_raster(
@@ -239,7 +155,7 @@ def slope_map(paths, grid):
 
 
 def _hyb_calc(
-    geol, model, gid, slope=None, cdist=None, nan=np.nan, s_nodata=SLOPE_NODATA
+    geol, model, gid, slope=None, nan=np.nan, s_nodata=SLOPE_NODATA
 ):
     """
     Return model values given inputs.
@@ -247,7 +163,6 @@ def _hyb_calc(
     # sigma reduction factors
     if geol.hybrid:
         model = np.copy(model)
-        # still updating g06 even if using coast function instead of hybrid
         model[HYBRID_SRF[0] - 1, 1] *= HYBRID_SRF[1]
     # output
     vs30 = np.full(gid.shape, nan, dtype=np.float32)
@@ -259,37 +174,9 @@ def _hyb_calc(
         # prevent -Inf warnings
         slope[np.where((slope == 0) | (slope == s_nodata))] = 1e-9
         for spec in HYBRID_VS30:
-            if geol.mod6:
-                continue
             w_mask = np.where(gid == spec[0])
             vs30[w_mask] = np.exp(np.interp(np.log(slope[w_mask]), spec[1], spec[2]))
             vs30[~np.isnan(vs30)] = np.minimum(vs30[~np.isnan(vs30)], 1500.0)
-#    if geol.mod6:
-#        w_mask = np.where(gid == 4)
-#        # explicitly set cdist as float32 which can propagate through
-#        # keeping it as uint16 causes overflows with integer multiplication
-#        vs30[w_mask] = np.maximum(
-#            240,
-#            np.minimum(
-#                500,
-#                240
-#                + (500 - 240)
-#                * (cdist[w_mask].astype(np.float32) - 8000)
-#                / (20000 - 8000),
-#            ),
-#        )
-#    if geol.mod13:
-#        w_mask = np.where(gid == 10)
-#        vs30[w_mask] = np.maximum(
-#            197,
-#            np.minimum(
-#                500,
-#                197
-#                + (500 - 197)
-#                * (cdist[w_mask].astype(np.float32) - 8000)
-#                / (20000 - 8000),
-#            ),
-#        )
 
     return vs30, stdv
 
@@ -300,14 +187,12 @@ def model_val(ids, model, opts, paths=None, points=None, grid=None):
     """
     # collect inputs
     ids = model_id(points) if ids is None else ids
-    cdist, slope = None, None
-    # coastline distances and slope rough enough to keep as rasters (for now)
-    if opts.mod6 or opts.mod13:
-        cdist = interpolate_raster(points, coast_distance_map(paths, grid))
+    slope = None
+    # slope rough enough to keep as raster (for now)
     if opts.hybrid:
         slope = interpolate_raster(points, slope_map(paths, grid))
     # run
-    return np.column_stack(_hyb_calc(opts, model, ids, slope=slope, cdist=cdist))
+    return np.column_stack(_hyb_calc(opts, model, ids, slope=slope))
 
 
 def model_val_map(paths, grid, model, opts):
@@ -319,12 +204,6 @@ def model_val_map(paths, grid, model, opts):
     gid_tif = model_id_map(paths, grid)
     gds = gdal.Open(gid_tif, gdal.GA_ReadOnly)
     g_band = gds.GetRasterBand(1)
-    # coastline distances
-    c_val = None
-    if opts.mod6 or opts.mod13:
-        cdist_tif = coast_distance_map(paths, grid)
-        cds = gdal.Open(cdist_tif, gdal.GA_ReadOnly)
-        c_band = cds.GetRasterBand(1)
     s_val = None
     if opts.hybrid:
         slope_tif = slope_map(paths, grid)
@@ -376,12 +255,8 @@ def model_val_map(paths, grid, model, opts):
                 s_val = s_band.ReadAsArray(
                     xoff=xoff, yoff=yoff, win_xsize=block[0], win_ysize=block_y
                 )
-            if opts.mod6 or opts.mod13:
-                c_val = c_band.ReadAsArray(
-                    xoff=xoff, yoff=yoff, win_xsize=block[0], win_ysize=block_y
-                ).astype(np.float32)
             result_vs30, result_stdv = _hyb_calc(
-                opts, model, g_val, slope=s_val, cdist=c_val, nan=MODEL_NODATA
+                opts, model, g_val, slope=s_val, nan=MODEL_NODATA
             )
             # write results
             band_vs30.WriteArray(result_vs30, xoff=xoff, yoff=yoff)
