@@ -11,6 +11,7 @@ import pandas as pd
 from pyproj import Transformer
 
 from vs30 import (
+    data_setup,
     model,
     model_geology,
     model_terrain,
@@ -366,12 +367,12 @@ def run_vs30calc(
             index=False,
         )
         copyfile(
-            os.path.join(sites_load.data, "qgis_points.qgz"),
+            os.path.join(data_setup.DATA_DIR, "qgis_points.qgz"),
             os.path.join(p_paths.out, "qgis.qgz"),
         )
     else:
         copyfile(
-            os.path.join(sites_load.data, "qgis_rasters.qgz"),
+            os.path.join(data_setup.DATA_DIR, "qgis_rasters.qgz"),
             os.path.join(p_paths.out, "qgis.qgz"),
         )
 

@@ -22,7 +22,7 @@ dependencies = [
 Repository = "https://github.com/ucgmsim/Vs30"
 
 [project.scripts]
-run-vs30calc = "run_vs30calc:main"
+run-vs30calc = "vs30.vs30calc:main"
 
 [tool.setuptools]
 packages = ["vs30", "VsViewer"]
