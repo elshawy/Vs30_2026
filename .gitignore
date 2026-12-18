@@ -1,3 +1,4 @@
+/vs30/data/IwahashiPike22.tif
 /DUMMY/
 /vs30map_newgidtid/
 # Byte-compiled / optimized / DLL files
@@ -130,4 +131,5 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+/vs30/data/IwahashiPike22.tif
 /vs30/data/IwahashiPike22.tif
