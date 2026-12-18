@@ -131,14 +131,18 @@ def _hyb_calc(
     w_mask = (gid != ID_NODATA) & (gid != 0)
     vs30[w_mask], stdv[w_mask] = model[gid[w_mask] - 1].T
     if geol.hybrid:
-        # slope must be NaN where unknown (no data): the slope correction is
-        # skipped there and the category model value is kept
+        # slope must be NaN where unknown (no data): vs30 and stdv are NaN
+        # there, log() is only applied to valid slope
         slope = np.array(slope, dtype=np.float32)
         s_valid = np.isfinite(slope)
         # prevent -Inf from log(0)
         slope[s_valid & (slope == 0)] = 1e-9
         for spec in HYBRID_VS30:
-            w_mask = np.where((gid == spec[0]) & s_valid)
+            in_group = gid == spec[0]
+            no_slope = in_group & ~s_valid
+            vs30[no_slope] = np.nan
+            stdv[no_slope] = np.nan
+            w_mask = np.where(in_group & s_valid)
             vs30[w_mask] = np.exp(np.interp(np.log(slope[w_mask]), spec[1], spec[2]))
             vs30[~np.isnan(vs30)] = np.minimum(vs30[~np.isnan(vs30)], 1500.0)
 
