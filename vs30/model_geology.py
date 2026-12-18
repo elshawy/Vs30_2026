@@ -16,7 +16,6 @@ data = os.path.join(os.path.dirname(__file__), "data")
 QMAP = os.path.join(data, "QMAP", "NZL_GNS_Classified_Polygons.shp")
 #QMAP = os.path.join(data, "qmap4", "NZL_GNS_Classified_Polygons_V3.shp")
 SLOPE = os.path.join(data, "slope.tif")
-SLOPE_NODATA = -9999
 MODEL_NODATA = -32767
 # hybrid model vs30 based on interpolation of slope
 # group ID, log10(slope) array, vs30 array
@@ -116,7 +115,7 @@ def slope_map(paths, grid):
 
 
 def _hyb_calc(
-    geol, model, gid, slope=None, nan=np.nan, s_nodata=SLOPE_NODATA
+    geol, model, gid, slope=None, nan=np.nan
 ):
     """
     Return model values given inputs.
@@ -132,10 +131,14 @@ def _hyb_calc(
     w_mask = (gid != ID_NODATA) & (gid != 0)
     vs30[w_mask], stdv[w_mask] = model[gid[w_mask] - 1].T
     if geol.hybrid:
-        # prevent -Inf warnings
-        slope[np.where((slope == 0) | (slope == s_nodata))] = 1e-9
+        # slope must be NaN where unknown (no data): the slope correction is
+        # skipped there and the category model value is kept
+        slope = np.array(slope, dtype=np.float32)
+        s_valid = np.isfinite(slope)
+        # prevent -Inf from log(0)
+        slope[s_valid & (slope == 0)] = 1e-9
         for spec in HYBRID_VS30:
-            w_mask = np.where(gid == spec[0])
+            w_mask = np.where((gid == spec[0]) & s_valid)
             vs30[w_mask] = np.exp(np.interp(np.log(slope[w_mask]), spec[1], spec[2]))
             vs30[~np.isnan(vs30)] = np.minimum(vs30[~np.isnan(vs30)], 1500.0)
 
@@ -151,7 +154,10 @@ def model_val(ids, model, opts, paths=None, points=None, grid=None):
     slope = None
     # slope rough enough to keep as raster (for now)
     if opts.hybrid:
-        slope = interpolate_raster(points, slope_map(paths, grid))
+        slope = interpolate_raster(points, slope_map(paths, grid)).astype(np.float32)
+        # interpolate_raster returns ID_NODATA for no data / outside the raster
+        # (real slopes are < 1, so this value cannot be a valid slope)
+        slope[slope == ID_NODATA] = np.nan
     # run
     return np.column_stack(_hyb_calc(opts, model, ids, slope=slope))
 
@@ -170,6 +176,7 @@ def model_val_map(paths, grid, model, opts):
         slope_tif = slope_map(paths, grid)
         sds = gdal.Open(slope_tif, gdal.GA_ReadOnly)
         s_band = sds.GetRasterBand(1)
+        s_nodata = s_band.GetNoDataValue()
     # output
     driver = gdal.GetDriverByName("GTiff")
     ods = driver.Create(
@@ -215,7 +222,9 @@ def model_val_map(paths, grid, model, opts):
             if opts.hybrid:
                 s_val = s_band.ReadAsArray(
                     xoff=xoff, yoff=yoff, win_xsize=block[0], win_ysize=block_y
-                )
+                ).astype(np.float32)
+                if s_nodata is not None:
+                    s_val[s_val == s_nodata] = np.nan
             result_vs30, result_stdv = _hyb_calc(
                 opts, model, g_val, slope=s_val, nan=MODEL_NODATA
             )
