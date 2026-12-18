@@ -25,7 +25,7 @@ MANIFEST = os.path.join(ARCHIVE_DIR, "manifest.json")
 LARGE_FILES = [
     "IWAHASHIYAMAZAKI22.tif",
     "slope.tif",
-    os.path.join("QMAP", "NZL_GNS_Classified_Polygons_V4.shp"),
+    os.path.join("QMAP", "NZL_GNS_Classified_Polygons.shp"),
 ]
 PART_SIZE = 90 * 1024 * 1024
 CHUNK = 16 * 1024 * 1024

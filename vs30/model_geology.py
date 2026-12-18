@@ -13,7 +13,7 @@ gdal.UseExceptions()
 ensure_data()  # extract large data files from vs30/data/archive if missing
 
 data = os.path.join(os.path.dirname(__file__), "data")
-QMAP = os.path.join(data, "QMAP", "NZL_GNS_Classified_Polygons_V4.shp")
+QMAP = os.path.join(data, "QMAP", "NZL_GNS_Classified_Polygons.shp")
 #QMAP = os.path.join(data, "qmap4", "NZL_GNS_Classified_Polygons_V3.shp")
 SLOPE = os.path.join(data, "slope.tif")
 SLOPE_NODATA = -9999

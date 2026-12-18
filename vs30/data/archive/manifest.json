@@ -14,11 +14,11 @@
       "slope.tif.xz.part01"
     ]
   },
-  "QMAP/NZL_GNS_Classified_Polygons_V4.shp": {
+  "QMAP/NZL_GNS_Classified_Polygons.shp": {
     "size": 115969176,
     "sha256": "321d314e64e8c66083d66a13ba160895c255e002a7aab0566a44b4d37d89bd1f",
     "parts": [
-      "NZL_GNS_Classified_Polygons_V4.shp.xz.part00"
+      "NZL_GNS_Classified_Polygons.shp.xz.part00"
     ]
   }
 }

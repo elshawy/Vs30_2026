@@ -44,7 +44,7 @@ All input data is in `vs30/data/`:
 
 | Path | Contents |
 |---|---|
-| `QMAP/NZL_GNS_Classified_Polygons_V4.*` | Geology category polygons (field `gid`) |
+| `QMAP/NZL_GNS_Classified_Polygons.*` | Geology category polygons (field `gid`) |
 | `IWAHASHIYAMAZAKI22.tif` | Terrain category raster |
 | `slope.tif` | Slope raster used by the geology hybrid correction |
 | `Vs30_DATA/*.csv` | Measured Vs30 sites (see below) |
@@ -53,7 +53,7 @@ All input data is in `vs30/data/`:
 
 ### Large files
 
-`IWAHASHIYAMAZAKI22.tif`, `slope.tif` and `QMAP/NZL_GNS_Classified_Polygons_V4.shp`
+`IWAHASHIYAMAZAKI22.tif`, `slope.tif` and `QMAP/NZL_GNS_Classified_Polygons.shp`
 are too large for GitHub. They are not tracked by git; instead `vs30/data/archive/`
 holds xz-compressed copies split into parts under 100 MB, and
 `archive/manifest.json` records each file's size and SHA-256 checksum.
