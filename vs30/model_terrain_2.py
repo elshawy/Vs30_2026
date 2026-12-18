@@ -55,12 +55,6 @@ def model_prior():
                      [500, 0.5],
                      [209, 0.1749],
                      [363, 0.2800],
-                     [246, 0.2206],
-                     [246, 0.2206],
-                     [246, 0.2206],
-                     [246, 0.2206],
-                     [246, 0.2206],
-                     [246, 0.2206],
                      [246, 0.2206]], dtype=np.float32)
     # fmt: on
 
@@ -122,7 +116,10 @@ def model_val(ids, model, opts, paths=None, points=None, grid=None):
     # allow just giving locations if ids not wanted
     if ids is None:
         ids = model_id(points)
+    ids = np.array(ids, copy=True)
 
+    # TID 12 -> TID 11
+    ids[ids == 12] = 11
     idx = ids != ID_NODATA
     result = np.full((len(ids), 2), np.nan, dtype=np.float32)
     result[idx] = model[ids[idx] - 1]
@@ -150,10 +147,12 @@ def model_val_map(paths, grid, model, opts):
     stdv = ",".join([f"{x:.8f}" for x in stdv])
     # string expression to pass into calc
     vs30 = (
-        f"numpy.array([{vs30}], dtype=numpy.float32)[numpy.where(A == {nodata}, 0, A)]"
+        f"numpy.array([{vs30}], dtype=numpy.float32)"
+        f"[numpy.where(A == {nodata}, 0, numpy.where(A == 12, 11, A))]"
     )
     stdv = (
-        f"numpy.array([{stdv}], dtype=numpy.float32)[numpy.where(A == {nodata}, 0, A)]"
+        f"numpy.array([{stdv}], dtype=numpy.float32)"
+        f"[numpy.where(A == {nodata}, 0, numpy.where(A == 12, 11, A))]"
     )
 
     # simple formula so just call command line

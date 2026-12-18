@@ -15,7 +15,7 @@ class PathsParams:
     """
 
     out: str = "./vs30map_newgidtid"
-    overwrite: bool = True
+    overwrite: bool = False
 
 
 @dataclass
@@ -76,10 +76,10 @@ class GeologyParams:
     name = "geology"
     choices = ["off", "prior", "posterior", "posterior_paper"]
 
-    update: str = "posterior_paper"
-    hybrid: bool = True
-    mod6: bool = True
-    mod13: bool = True
+    update: str = "posterior"
+    hybrid: bool = False
+    mod6: bool = False
+    mod13: bool = False
 
 
 @dataclass
@@ -92,7 +92,7 @@ class TerrainParams:
     name = "terrain"
     choices = ["off", "prior", "posterior", "posterior_paper"]
 
-    update: str = "posterior_paper"
+    update: str = "posterior"
 
 
 @dataclass
@@ -101,7 +101,7 @@ class CombinationParams:
     Model combination parameters.
     """
 
-    stdv_weight: bool = False
+    stdv_weight: bool = True
     k: float = -1.0
 
 

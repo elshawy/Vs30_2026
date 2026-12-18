@@ -1,16 +1,5 @@
-# extras added
-*.swp
-*vs30out*
-vs30/data/coast
-vs30/data/qmap
-vs30map
-RESULT
-PREV
-COMPARISON
-vs30/data/qmap2
-vs30/data/qmap3
-vs30/data/updated/coast
-vs30/data/updated/qmap
+/DUMMY/
+/vs30map_newgidtid/
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -141,3 +130,4 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+/vs30/data/IwahashiPike22.tif
