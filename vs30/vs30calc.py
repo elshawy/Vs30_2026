@@ -225,7 +225,7 @@ def run_vs30calc(
             measured_sites_points
         )
 
-        # posterior model from measured sites
+        # category model from measured sites
         if p_sites.source == "cpt":
             measured_sites = sites_cluster.cluster(...)
             model_table = model_module.model_prior()
@@ -233,7 +233,9 @@ def run_vs30calc(
                 model_table, measured_sites, model_setup.letter
             )
         else:
-            model_table = model.posterior(measured_sites, f"{model_setup.letter}id")
+            model_table = model.weighted_category_model(
+                measured_sites, f"{model_setup.letter}id"
+            )
 
         logger.info(f"    took: {time.time() - start_time:.2f}s")
 

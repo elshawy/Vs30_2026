@@ -110,7 +110,7 @@ Point mode, from a file of longitude/latitude rows:
 python run_vs30calc.py --out ./vs30points --ll-path locations.ll
 ```
 
-The defaults reproduce the production setup (posterior models, hybrid slope
+The defaults reproduce the production setup (weighted category models, hybrid slope
 correction on, inverse-variance model combination with `k = 1`), so no model
 options are needed for a standard run.
 
@@ -164,10 +164,13 @@ Used for the grid mode extent, and in point mode for intermediate rasters
 
 1. **Measured sites** are loaded and given a geology ID (`gid`) and terrain ID
    (`tid`) from their location.
-2. **Posterior model** (`vs30/model.py`, `posterior`): for each category, Vs30
-   is the weighted geometric mean of the sites in it, and the standard
-   deviation is the weighted standard deviation of ln(Vs30). Each site's
-   weight is `w = w_ui * w_si`:
+2. **Weighted category model** (`vs30/model.py`, `weighted_category_model`):
+   for each category, Vs30 is the weighted geometric mean of the sites in it,
+   and the standard deviation is the weighted standard deviation of ln(Vs30)
+   around that mean (the scatter between sites, not the uncertainty of the
+   mean). No prior model is used, so this is an empirical weighted average
+   rather than a Bayesian posterior update. Each site's weight is
+   `w = w_ui * w_si`:
    - `w_ui = 1 / sigma_lnVs30^2` (measurement uncertainty)
    - `w_si = p_k / (n_k + 3)` (source balance), where `p_k` is 0.50 for
      measured sites (`nshm`, `nzgd_sw`), 0.25 for CPT and 0.25 for SPT, and
@@ -178,8 +181,8 @@ Used for the grid mode extent, and in point mode for intermediate rasters
    groups in `HYBRID_VS30`, Vs30 is interpolated from log slope (capped at
    1500 m/s), and the standard deviation is scaled by the factors in
    `HYBRID_SRF`.
-4. **MVN update** (`vs30/mvn.py`): model values are updated towards nearby
-   measured sites using an exponential correlation with distance
+4. **MVN update** (`vs30/mvn.py`): the Bayesian step. Model values are
+   conditioned on nearby measured sites using an exponential correlation with distance
    (correlation length 439 m for geology, 1199 m for terrain).
 5. **Combination** (`vs30/model.py`, `combine_models`): geology and terrain
    are combined in log space with weights `w = (sigma^2)^-k`, normalised to
@@ -209,7 +212,7 @@ run_vs30calc.py        command line entry point
 vs30/
   vs30calc.py          main workflow
   params.py            parameters and command line options
-  model.py             posterior model, raster helpers, model combination
+  model.py             weighted category model, raster helpers, model combination
   model_geology.py     geology model and hybrid slope correction
   model_terrain.py     terrain model
   mvn.py               multivariate normal spatial update

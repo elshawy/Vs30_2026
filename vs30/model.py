@@ -2,7 +2,7 @@
 Shared model functions for processing GIS data and processing/combining models.
 """
 
-from math import exp, log, sqrt
+from math import exp
 import os
 import pandas as pd
 import numpy as np
@@ -190,15 +190,6 @@ def cluster_update(prior, sites, letter):
     return posterior
 
 
-def _new_mean(mu_0, n0, var, y):
-    return exp((n0 / var * log(mu_0) + log(y) / var) / (n0 / var + 1 / var))
-
-
-def _new_var(sigma_0, n0, uncertainty, mu_0, y):
-    mean_shift = (n0 / (n0 + 1)) * (log(y) - log(mu_0)) ** 2
-    return (n0 * sigma_0 * sigma_0 + uncertainty * uncertainty + mean_shift) / (n0 + 1)
-
-
 def _get_wsi_weights(subset, alpha=1):
     """
     Computes the dynamic source-dependent weighting factor (w_si)
@@ -286,22 +277,21 @@ def _get_wsi_weights(subset, alpha=1):
 
     return w_si
 
-def posterior(sites, idcol, n_prior=3, min_sigma=0.5, method="weighted"):
+def weighted_category_model(sites, idcol, min_sigma=0.5):
     """
-    Fast posterior model generation from measured sites leveraging dynamic w_si and w_ui weights.
-    Calculates the representative Vs30 (geometric mean) and standard deviation strictly in the log-domain.
+    Category model (Vs30, stdv per category ID) calibrated from measured sites.
 
-    sites: DataFrame containing vs30, uncertainty, and source
-    idcol: model ID column name in sites, e.g., 'gid' or 'tid'
-    n_prior: retained for compatibility, not used
-    min_sigma: minimum model_stdv allowed
-    method: only "weighted" is supported
+    This is a weighted-average (empirical) estimate, not a Bayesian update:
+    no prior model is used. For each category, Vs30 is the weighted geometric
+    mean of the sites in it and stdv is the weighted standard deviation of
+    ln(Vs30) around that mean. Site weights are w = w_ui * w_si, with
+    w_ui = 1 / uncertainty^2 and w_si the source balancing weight
+    (see _get_wsi_weights).
+
+    sites: DataFrame containing vs30, uncertainty and source
+    idcol: model ID column name in sites, e.g. 'gid' or 'tid'
+    min_sigma: stdv used for categories with 3 or fewer sites
     """
-
-    if method != "weighted":
-        raise ValueError(
-            "Bayesian method is not supported in this version. Use method='weighted' instead."
-        )
 
     if not isinstance(sites, pd.DataFrame):
         raise TypeError(f"sites must be a pandas DataFrame, got {type(sites)}")
