@@ -3,8 +3,9 @@ Geology model functions based on GNS QMAP geology categories and AhdiAk values.
 """
 import os
 
+import geopandas as gpd
 import numpy as np
-from osgeo import gdal, ogr, osr
+from osgeo import gdal, osr
 
 from vs30.data_setup import ensure_data
 from vs30.model import ID_NODATA, interpolate_raster, resample_raster
@@ -43,22 +44,24 @@ def model_id(points):
     """
     Returns the category ID index (including 0 for water) for given locations.
     points: 2D numpy array of NZTM coords
+
+    Uses a spatial join (STRtree index) instead of an OGR spatial filter per
+    point, which scanned the whole shapefile for every point (~12 minutes for
+    the ~25k measured sites, now a few seconds).
     """
-    shp = ogr.Open(QMAP, gdal.GA_ReadOnly)
-    lay = shp.GetLayer(0)
-    col = lay.GetLayerDefn().GetFieldIndex("gid")
+    polygons = gpd.read_file(QMAP, columns=["gid"])
+    pts = gpd.GeoDataFrame(
+        geometry=gpd.points_from_xy(points[:, 0], points[:, 1]), crs=polygons.crs
+    )
+    hits = gpd.sjoin(pts, polygons, how="inner", predicate="intersects")
+    # a point on a shared boundary can match several polygons: keep the lowest
+    # feature id, as the OGR layer scan returned the first matching feature
+    hits = hits.sort_values("index_right", kind="stable")
+    hits = hits[~hits.index.duplicated(keep="first")]
 
     # ocean is NaN while water polygons are 0
     values = np.full(len(points), ID_NODATA, dtype=np.uint8)
-    pt = ogr.Geometry(ogr.wkbPoint)
-    # pt.AddPoint_2D will not work with float32, float64 is fine
-    for i, p in enumerate(points.astype(np.float64)):
-        pt.AddPoint_2D(p[0], p[1])
-        lay.SetSpatialFilter(pt)
-        f = lay.GetNextFeature()
-        if f is not None:
-            values[i] = f.GetField(col)
-
+    values[hits.index.to_numpy()] = hits["gid"].to_numpy().astype(np.uint8)
     return values
 
 
