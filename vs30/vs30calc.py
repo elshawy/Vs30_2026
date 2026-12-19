@@ -9,6 +9,7 @@ from multiprocessing import get_context
 import numpy as np
 import pandas as pd
 from pyproj import Transformer
+from threadpoolctl import threadpool_limits
 
 from vs30 import (
     data_setup,
@@ -37,6 +38,8 @@ def init_mvn_worker(table, sites, model_name):
     repeatedly in every task.
     """
     global _GLOBAL_TABLE, _GLOBAL_SITES, _GLOBAL_MODEL_NAME
+    # one BLAS thread per worker: avoid n_procs x BLAS threads oversubscription
+    threadpool_limits(limits=1)
     _GLOBAL_TABLE = table
     _GLOBAL_SITES = sites
     _GLOBAL_MODEL_NAME = model_name

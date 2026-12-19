@@ -20,6 +20,7 @@ from shutil import copyfile
 
 import numpy as np
 from osgeo import gdal
+from threadpoolctl import threadpool_limits
 
 logger = logging.getLogger(__name__)
 
@@ -243,6 +244,31 @@ def _mvn_tiff_worker(tif_path, x_offset, y_offset, x_size, y_size, sites, model_
     )
 
 
+# per worker process state, set once by _init_tiff_worker
+_WORKER_SITES = None
+_WORKER_MODEL_NAME = None
+
+
+def _init_tiff_worker(sites, model_name):
+    """
+    Pool initializer: limit BLAS to 1 thread and keep sites in the worker.
+
+    Each worker already solves its own small linear systems, so BLAS threads
+    only oversubscribe the CPU (n_procs x BLAS threads on n_procs cores).
+    Some OpenBLAS builds start a full thread pool in every forked worker,
+    which makes the MVN step orders of magnitude slower.
+    """
+    global _WORKER_SITES, _WORKER_MODEL_NAME
+    threadpool_limits(limits=1)
+    _WORKER_SITES = sites
+    _WORKER_MODEL_NAME = model_name
+
+
+def _mvn_tiff_job(job):
+    """Run _mvn_tiff_worker on one block using the worker's sites."""
+    return _mvn_tiff_worker(*job, _WORKER_SITES, _WORKER_MODEL_NAME)
+
+
 def mvn_tiff(out_dir, model_name, sites, nproc=1):
     """Run MVN over GeoTIFF."""
     in_tiff = os.path.join(out_dir, f"{model_name}.tif")
@@ -259,7 +285,7 @@ def mvn_tiff(out_dir, model_name, sites, nproc=1):
     nxb = (int)((nx + block[0] - 1) / block[0])
     nyb = (int)((ny + block[1] - 1) / block[1])
 
-    job_args = []
+    jobs = []
     for x in range(nxb):
         xoff = x * block[0]
         if x == nxb - 1:
@@ -271,13 +297,27 @@ def mvn_tiff(out_dir, model_name, sites, nproc=1):
             if y == nyb - 1:
                 block_y = ny - y * block[1]
 
-            job_args.append((in_tiff, xoff, yoff, block[0], block_y, sites, model_name))
+            jobs.append((in_tiff, xoff, yoff, block[0], block_y))
 
-    with Pool(nproc) as pool:
-        results = pool.starmap(_mvn_tiff_worker, job_args)
+    # Blocks differ hugely in cost (sea / far from sites vs dense site areas),
+    # so hand them out one at a time: idle workers pick up the next block
+    # instead of waiting on a large pre-assigned chunk.
+    n_jobs = len(jobs)
+    next_report = 0.1
+    with Pool(
+        nproc, initializer=_init_tiff_worker, initargs=(sites, model_name)
+    ) as pool:
+        for i, (xoff, yoff, vs30_mvn, stdv_mvn) in enumerate(
+            pool.imap_unordered(_mvn_tiff_job, jobs, chunksize=1), start=1
+        ):
+            vs30_band.WriteArray(vs30_mvn, xoff=xoff, yoff=yoff)
+            stdv_band.WriteArray(stdv_mvn, xoff=xoff, yoff=yoff)
+            if i / n_jobs >= next_report:
+                logger.info(f"    {model_name} mvn: {i}/{n_jobs} blocks")
+                next_report += 0.1
 
-    for xoff, yoff, vs30_mvn, stdv_mvn in results:
-        vs30_band.WriteArray(vs30_mvn, xoff=xoff, yoff=yoff)
-        stdv_band.WriteArray(stdv_mvn, xoff=xoff, yoff=yoff)
+    vs30_band = None
+    stdv_band = None
+    tif_ds = None
 
     return out_tiff

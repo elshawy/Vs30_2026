@@ -15,6 +15,7 @@ dependencies = [
     "matplotlib",
     "pytest",
     "geopandas",
+    "threadpoolctl",
 ]
 
 [project.urls]
