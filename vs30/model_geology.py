@@ -8,7 +8,7 @@ import numpy as np
 from osgeo import gdal, osr
 
 from vs30.data_setup import ensure_data
-from vs30.model import ID_NODATA, interpolate_raster, resample_raster
+from vs30.model import ID_NODATA, interpolate_raster, resample_raster, sample_raster
 
 gdal.UseExceptions()
 ensure_data()  # extract large data files from vs30/data/archive if missing
@@ -107,6 +107,11 @@ def model_id_map(paths, grid):
 def slope_map(paths, grid):
     """
     Calculate slope at map points by resampling / resizing origin slope map.
+
+    The file written here (<out>/slope.tif) is the original slope (SLOPE)
+    nearest-resampled onto the map grid, and is used for the map only
+    (model_val_map). Sites/points do not use it: model_val reads the original
+    SLOPE at their exact location (see sample_raster).
     """
     dst = os.path.join(paths.out, "slope.tif")
     if os.path.isfile(dst):
@@ -159,12 +164,13 @@ def model_val(ids, model, opts, paths=None, points=None, grid=None):
     # collect inputs
     ids = model_id(points) if ids is None else ids
     slope = None
-    # slope rough enough to keep as raster (for now)
     if opts.hybrid:
-        slope = interpolate_raster(points, slope_map(paths, grid)).astype(np.float32)
-        # interpolate_raster returns ID_NODATA for no data / outside the raster
-        # (real slopes are < 1, so this value cannot be a valid slope)
-        slope[slope == ID_NODATA] = np.nan
+        # Sites/points take slope from the ORIGINAL raster (SLOPE) at their exact
+        # location, not from the resampled map-grid slope.tif written by
+        # slope_map(): that file holds each 100 m cell's centre value (nearest
+        # resampling), which can be up to ~70 m from the site and fall on a
+        # different (or no-data) pixel. NaN where no data / outside the raster.
+        slope = sample_raster(points, SLOPE).astype(np.float32)
     # run
     return np.column_stack(_hyb_calc(opts, model, ids, slope=slope))
 

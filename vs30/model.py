@@ -38,6 +38,33 @@ def interpolate_raster(points, raster, band=1):
     return v
 
 
+def sample_raster(points, raster, band=1):
+    """
+    Returns float values of raster at points (the pixel containing each point),
+    NaN for no data or outside the raster.
+    points: 2D numpy array of coords in raster srs.
+
+    Reads only the pixels under the points (not the whole band), so it is fast
+    on large rasters such as the original slope.tif.
+    """
+    r = gdal.Open(raster, gdal.GA_ReadOnly)
+    t = r.GetGeoTransform()
+    b = r.GetRasterBand(band)
+    n = b.GetNoDataValue()
+
+    x = np.floor((points[:, 0] - t[0]) / t[1]).astype(np.int64)
+    y = np.floor((points[:, 1] - t[3]) / t[5]).astype(np.int64)
+    v = np.full(len(points), np.nan, dtype=np.float64)
+    for i in np.where((x >= 0) & (x < r.RasterXSize) & (y >= 0) & (y < r.RasterYSize))[0]:
+        v[i] = b.ReadAsArray(int(x[i]), int(y[i]), 1, 1)[0, 0]
+    if n is not None:
+        v[v == n] = np.nan
+
+    b = None
+    r = None
+    return v
+
+
 def resample_raster(
     src, dst, xmin, xmax, ymin, ymax, xd, yd, alg=gdalconst.GRIORA_NearestNeighbour
 ):
