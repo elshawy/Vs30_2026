@@ -14,6 +14,7 @@ Other speedups (no math change):
 - avoid explicit inverse (inv) -> linear solves
 """
 import os
+import time
 import logging
 from multiprocessing import Pool
 from shutil import copyfile
@@ -21,6 +22,8 @@ from shutil import copyfile
 import numpy as np
 from osgeo import gdal
 from threadpoolctl import threadpool_limits
+
+from vs30.log_utils import format_duration
 
 logger = logging.getLogger(__name__)
 
@@ -190,8 +193,10 @@ def mvn_table(table, sites, model_name):
     result = np.column_stack(
         _mvn(
             ix0_table[["easting", "northing"]].values,
-            ix0_table[f"{model_name}_vs30"],
-            ix0_table[f"{model_name}_stdv"],
+            # plain arrays as in mvn_tiff: on a pandas Series, _mvn's in-place
+            # pred[i] += ... (float64 into float32) is refused by pandas
+            ix0_table[f"{model_name}_vs30"].to_numpy(),
+            ix0_table[f"{model_name}_stdv"].to_numpy(),
             sites,
             model_name,
         )
@@ -304,6 +309,7 @@ def mvn_tiff(out_dir, model_name, sites, nproc=1):
     # instead of waiting on a large pre-assigned chunk.
     n_jobs = len(jobs)
     next_report = 0.1
+    start_time = time.time()
     with Pool(
         nproc, initializer=_init_tiff_worker, initargs=(sites, model_name)
     ) as pool:
@@ -313,7 +319,13 @@ def mvn_tiff(out_dir, model_name, sites, nproc=1):
             vs30_band.WriteArray(vs30_mvn, xoff=xoff, yoff=yoff)
             stdv_band.WriteArray(stdv_mvn, xoff=xoff, yoff=yoff)
             if i / n_jobs >= next_report:
-                logger.info(f"    {model_name} mvn: {i}/{n_jobs} blocks")
+                elapsed = time.time() - start_time
+                # rough: blocks differ in cost, so ETA assumes the average rate
+                eta = elapsed / i * (n_jobs - i)
+                logger.info(
+                    f"[{model_name}]     mvn: {i}/{n_jobs} blocks ({i / n_jobs:.0%}), "
+                    f"elapsed {format_duration(elapsed)}, ETA {format_duration(eta)}"
+                )
                 next_report += 0.1
 
     vs30_band = None

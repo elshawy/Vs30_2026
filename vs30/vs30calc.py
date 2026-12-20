@@ -13,6 +13,7 @@ from threadpoolctl import threadpool_limits
 
 from vs30 import (
     data_setup,
+    log_utils,
     model,
     model_geology,
     model_terrain,
@@ -125,6 +126,48 @@ def run_parallel_mvn_table(
     return out
 
 
+def _log_run_settings(logger, p_paths, p_grid, p_ll, p_geol, p_comb, n_procs):
+    """Log the run parameters once at start-up."""
+    if p_ll is not None:
+        mode = f"points ({p_ll.ll_path})"
+    else:
+        mode = f"raster ({p_grid.nx} x {p_grid.ny} cells, {p_grid.dx} m)"
+    if p_geol.hybrid:
+        geology = "hybrid, slope-corrected"
+        if p_ll is None:
+            # gap filling only applies to the map-grid slope
+            geology += (
+                f" (map slope gaps filled within "
+                f"{model_geology.SLOPE_FILL_MAX_DIST:g} m)"
+            )
+    else:
+        geology = "category only (no slope correction)"
+    if p_comb.stdv_weight:
+        combination = f"stdv-weighted (k={p_comb.k:g})"
+    else:
+        combination = "equal weights (0.5 / 0.5)"
+
+    logger.info("run settings:")
+    logger.info(f"    mode        : {mode}")
+    logger.info(f"    output      : {p_paths.out}"
+                + (" (overwrite)" if p_paths.overwrite else ""))
+    logger.info(f"    processes   : {n_procs}")
+    logger.info(f"    geology     : {geology}")
+    logger.info(f"    terrain     : {os.path.basename(model_terrain.MODEL_RASTER)}")
+    logger.info(f"    combination : {combination}")
+
+
+def _log_sites_summary(logger, sites):
+    """Log a short summary of the measured sites used as model input."""
+    logger.info(f"    {len(sites):,} sites")
+    for source, sub in sites.groupby("source"):
+        logger.info(
+            f"    {source:<8}: {len(sub):>7,} sites, vs30 median "
+            f"{sub.vs30.median():.0f} m/s (range {sub.vs30.min():.0f}"
+            f"-{sub.vs30.max():.0f})"
+        )
+
+
 def run_vs30calc(
     p_paths: params.PathsParams,
     p_grid: params.GridParams | None,
@@ -159,7 +202,9 @@ def run_vs30calc(
         level=logging.INFO,
     )
     logger = logging.getLogger(__name__)
-    logger.info(f"Running Vs30Calc with {n_procs} processes")
+    run_start = time.time()
+    logger.info("Running Vs30Calc")
+    _log_run_settings(logger, p_paths, p_grid, p_ll, p_geol, p_comb, n_procs)
 
     # -----------------------------------------------------------------
     # Output setup
@@ -176,6 +221,7 @@ def run_vs30calc(
     # -----------------------------------------------------------------
     if p_ll is not None:
         logger.info("loading locations...")
+        start_time = time.time()
         table = pd.read_csv(
             p_ll.ll_path,
             usecols=(p_ll.lon_col_ix, p_ll.lat_col_ix),
@@ -189,6 +235,10 @@ def run_vs30calc(
             table.longitude.values, table.latitude.values
         )
         table_points = table[["easting", "northing"]].values
+        logger.info(
+            f"    {len(table):,} locations, "
+            f"took: {log_utils.format_duration(time.time() - start_time)}"
+        )
 
     # -----------------------------------------------------------------
     # Measured sites
@@ -198,6 +248,7 @@ def run_vs30calc(
     measured_sites_points = np.column_stack(
         (measured_sites.easting.values, measured_sites.northing.values)
     )
+    _log_sites_summary(logger, measured_sites)
 
     MODEL_MAPPING = {
         "geology": model_geology,
@@ -211,13 +262,19 @@ def run_vs30calc(
     tiffs_mvn = []
 
     for model_setup in [p_geol, p_terr]:
-        logger.info(f"{model_setup.name} model...")
+        tag = f"[{model_setup.name}]"
         model_module = MODEL_MAPPING[model_setup.name]
 
+        def took(start):
+            logger.info(
+                f"{tag}     took: {log_utils.format_duration(time.time() - start)}"
+            )
+
         # -------------------------------------------------------------
-        # Model measured update
+        # Model update: category model from measured sites, then
+        # model values at the measured sites
         # -------------------------------------------------------------
-        logger.info("    model measured update...")
+        logger.info(f"{tag} model update...")
         start_time = time.time()
 
         measured_sites[f"{model_setup.letter}id"] = model_module.model_id(
@@ -229,13 +286,6 @@ def run_vs30calc(
             measured_sites, f"{model_setup.letter}id"
         )
 
-        logger.info(f"    took: {time.time() - start_time:.2f}s")
-
-        # -------------------------------------------------------------
-        # Model at measured sites
-        # -------------------------------------------------------------
-        logger.info("    model at measured sites...")
-        start_time = time.time()
 
         (
             measured_sites[f"{model_setup.name}_vs30"],
@@ -249,18 +299,16 @@ def run_vs30calc(
             grid=p_grid,
         ).T
 
-        logger.info(f"    took: {time.time() - start_time:.2f}s")
+        took(start_time)
 
         # -------------------------------------------------------------
         # Point mode
         # -------------------------------------------------------------
         if p_ll is not None:
-            logger.info("    model points...")
-            start = time.time()
+            logger.info(f"{tag} model points...")
+            start_time = time.time()
 
             table[f"{model_setup.letter}id"] = model_module.model_id(table_points)
-
-            logger.info(f"    took: {time.time() - start:.2f}s")
 
             (
                 table[f"{model_setup.name}_vs30"],
@@ -274,10 +322,12 @@ def run_vs30calc(
                 grid=p_grid,
             ).T
 
+            took(start_time)
+
             # ---------------------------------------------------------
             # MVN update at points
             # ---------------------------------------------------------
-            logger.info("    measured mvn...")
+            logger.info(f"{tag} mvn points...")
             start_time = time.time()
 
             if n_procs == 1:
@@ -302,21 +352,25 @@ def run_vs30calc(
                     table[f"{model_setup.name}_mvn_stdv"],
                 ) = arr.T
 
-            logger.info(f"    took: {time.time() - start_time:.2f}s")
+            took(start_time)
 
         # -------------------------------------------------------------
         # Raster mode
         # -------------------------------------------------------------
         else:
-            logger.info("    model map...")
+            logger.info(f"{tag} model map...")
+            start_time = time.time()
             tiffs.append(
                 model_module.model_val_map(p_paths, p_grid, model_table, model_setup)
             )
+            took(start_time)
 
-            logger.info("    measured mvn...")
+            logger.info(f"{tag} mvn map...")
+            start_time = time.time()
             tiffs_mvn.append(
                 mvn.mvn_tiff(p_paths.out, model_setup.name, measured_sites, n_procs)
             )
+            took(start_time)
 
     # -----------------------------------------------------------------
     # Combine geology and terrain
@@ -343,7 +397,7 @@ def run_vs30calc(
             p_paths.out, "combined_mvn.tif", p_grid, p_comb, *tiffs_mvn
         )
 
-    logger.info(f"{time.time() - start_time:.2f}s")
+    logger.info(f"    took: {log_utils.format_duration(time.time() - start_time)}")
 
     # -----------------------------------------------------------------
     # Save outputs
@@ -370,7 +424,9 @@ def run_vs30calc(
             os.path.join(p_paths.out, "qgis.qgz"),
         )
 
-    logger.info("complete.")
+    logger.info(
+        f"complete. total: {log_utils.format_duration(time.time() - run_start)}"
+    )
 
 
 def main():
