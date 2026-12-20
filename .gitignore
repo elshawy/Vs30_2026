@@ -1,15 +1,14 @@
-/vs30/data/IwahashiPike22.tif
 /DUMMY/
-/vs30map_newgidtid/
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
 .github/workflows/
-# C extensions
-*.so
 *tif
 *.shp
+/RES_Vs30map/
+# C extensions
+*.so
 # Distribution / packaging
 .Python
 build/
@@ -131,5 +130,3 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
-/vs30/data/IwahashiPike22.tif
-/vs30/data/IwahashiPike22.tif

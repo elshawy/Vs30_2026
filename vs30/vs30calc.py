@@ -237,7 +237,7 @@ def run_vs30calc(
     # -----------------------------------------------------------------
     # Measured sites
     # -----------------------------------------------------------------
-    logger.info("loading measured sites...")
+    logger.info("loading Vs30...")
     measured_sites = sites_load.load_vs()
     measured_sites_points = np.column_stack(
         (measured_sites.easting.values, measured_sites.northing.values)
