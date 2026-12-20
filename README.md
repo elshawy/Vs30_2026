@@ -6,9 +6,9 @@ or at a list of locations (CSV output).
 
 Two models are built from measured Vs30 sites and then combined:
 
-- **Geology model**: GNS QMAP geology categories, with an optional
+- **Geology model**: NZ QMAP (Heron, 2023) geology categories, with an optional
   slope-based (hybrid) correction.
-- **Terrain model**: Iwahashi & Yamazaki terrain categories.
+- **Terrain model**: Iwahashi & Yamazaki (2022) terrain categories.
 
 Each model is also spatially adjusted towards nearby measurements with a
 multivariate normal (MVN) update.
