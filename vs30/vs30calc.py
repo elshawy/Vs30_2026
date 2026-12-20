@@ -133,13 +133,7 @@ def _log_run_settings(logger, p_paths, p_grid, p_ll, p_geol, p_comb, n_procs):
     else:
         mode = f"raster ({p_grid.nx} x {p_grid.ny} cells, {p_grid.dx} m)"
     if p_geol.hybrid:
-        geology = "hybrid, slope-corrected"
-        if p_ll is None:
-            # gap filling only applies to the map-grid slope
-            geology += (
-                f" (map slope gaps filled within "
-                f"{model_geology.SLOPE_FILL_MAX_DIST:g} m)"
-            )
+        geology = "slope-corrected (hybrid)"
     else:
         geology = "category only (no slope correction)"
     if p_comb.stdv_weight:
