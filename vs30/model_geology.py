@@ -6,6 +6,7 @@ import os
 import geopandas as gpd
 import numpy as np
 from osgeo import gdal, osr
+from scipy import ndimage
 
 from vs30.data_setup import ensure_data
 from vs30.model import ID_NODATA, interpolate_raster, resample_raster, sample_raster
@@ -17,6 +18,9 @@ data = os.path.join(os.path.dirname(__file__), "data")
 QMAP = os.path.join(data, "QMAP", "NZL_GNS_Classified_Polygons.shp")
 #QMAP = os.path.join(data, "qmap4", "NZL_GNS_Classified_Polygons_V3.shp")
 SLOPE = os.path.join(data, "slope.tif")
+# map-grid slope: hybrid geology cells without slope take the nearest valid
+# slope within this distance (m), see slope_map()
+SLOPE_FILL_MAX_DIST = 2000.0
 MODEL_NODATA = -32767
 # hybrid model vs30 based on interpolation of slope
 # group ID, log10(slope) array, vs30 array
@@ -106,20 +110,73 @@ def model_id_map(paths, grid):
 
 def slope_map(paths, grid):
     """
-    Calculate slope at map points by resampling / resizing origin slope map.
+    Slope on the mapping grid, written to <out>/slope.tif and used for the map
+    only (model_val_map). Sites/points do not use it: model_val reads the
+    original SLOPE at their exact location (see sample_raster).
 
-    The file written here (<out>/slope.tif) is the original slope (SLOPE)
-    nearest-resampled onto the map grid, and is used for the map only
-    (model_val_map). Sites/points do not use it: model_val reads the original
-    SLOPE at their exact location (see sample_raster).
+    1. Resample: the original slope (SLOPE) is nearest-resampled to match the
+       mapping grid extent and resolution (grid.xmin..xmax, ymin..ymax, dx, dy),
+       i.e. each cell gets the original slope pixel under its centre.
+    2. Fill (extend): on that same mapping grid, cells of a hybrid geology group
+       (gid.tif, same grid) with no slope take the slope of the nearest cell that
+       has one, if it is within SLOPE_FILL_MAX_DIST m. These are mostly coastal
+       cells whose centre falls on a no-data pixel of the original slope.
+       Cells that have a slope are not changed, and no other cell is filled.
+       Water and ocean cells (gid 0 / ID_NODATA) are not filled either; they
+       get no vs30 later in the map step anyway (_hyb_calc leaves them NaN).
     """
     dst = os.path.join(paths.out, "slope.tif")
     if os.path.isfile(dst):
-        return dst
+        ds = gdal.Open(dst, gdal.GA_ReadOnly)
+        done = ds.GetMetadataItem("SLOPE_FILL_MAX_DIST") is not None
+        ds = None
+        if done:
+            return dst
+        # written by an older version without the fill: rebuild it
+        os.remove(dst)
     resample_raster(
         SLOPE, dst, grid.xmin, grid.xmax, grid.ymin, grid.ymax, grid.dx, grid.dy
     )
+    _fill_slope_gaps(dst, model_id_map(paths, grid), SLOPE_FILL_MAX_DIST)
     return dst
+
+
+def _fill_slope_gaps(slope_tif, gid_tif, max_dist):
+    """
+    In place: give hybrid geology cells without slope the nearest valid slope
+    within max_dist (m). slope_tif and gid_tif share the mapping grid.
+    """
+    ds = gdal.Open(slope_tif, gdal.GA_Update)
+    band = ds.GetRasterBand(1)
+    nodata = band.GetNoDataValue()
+    slope = band.ReadAsArray()
+    gds = gdal.Open(gid_tif, gdal.GA_ReadOnly)
+    gid = gds.GetRasterBand(1).ReadAsArray()
+    gds = None
+    dx, dy = abs(ds.GetGeoTransform()[1]), abs(ds.GetGeoTransform()[5])
+
+    missing = (slope == nodata) | ~np.isfinite(slope)
+    gap = missing & np.isin(gid, [spec[0] for spec in HYBRID_VS30])
+    del gid
+    n_filled = 0
+    if gap.any() and not missing.all():
+        # index of the nearest cell with slope, for every cell
+        ir, ic = ndimage.distance_transform_edt(
+            missing, return_distances=False, return_indices=True
+        )
+        del missing
+        r, c = np.nonzero(gap)
+        nr, nc = ir[r, c], ic[r, c]
+        del ir, ic
+        ok = np.hypot((nr - r) * dy, (nc - c) * dx) <= max_dist
+        slope[r[ok], c[ok]] = slope[nr[ok], nc[ok]]
+        n_filled = int(ok.sum())
+        band.WriteArray(slope)
+    ds.SetMetadataItem("SLOPE_FILL_MAX_DIST", str(max_dist))
+    ds.SetMetadataItem("SLOPE_FILLED_CELLS", str(n_filled))
+    ds.SetMetadataItem("SLOPE_UNFILLED_CELLS", str(int(gap.sum()) - n_filled))
+    band = None
+    ds = None
 
 
 def _hyb_calc(
