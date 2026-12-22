@@ -129,36 +129,44 @@ def run_parallel_mvn_table(
 def _log_run_settings(logger, p_paths, p_grid, p_ll, p_geol, p_comb, n_procs):
     """Log the run parameters once at start-up."""
     if p_ll is not None:
-        mode = f"points ({p_ll.ll_path})"
+        mode = f"Point ({p_ll.ll_path})"
     else:
-        mode = f"raster ({p_grid.nx} x {p_grid.ny} cells, {p_grid.dx} m)"
+        mode = f"Grid ({p_grid.nx:,} x {p_grid.ny:,} cells, {p_grid.dx} x {p_grid.dy} m)"
     if p_geol.hybrid:
-        geology = "slope-corrected (hybrid)"
+        geology = "Hybrid (slope-dependent)"
     else:
-        geology = "category only (no slope correction)"
+        geology = "Category only (no slope correction)"
     if p_comb.stdv_weight:
-        combination = f"stdv-weighted (k={p_comb.k:g})"
+        combination = (
+            "Inverse-variance weighting (k=1)" if p_comb.k == 1
+            else f"Weights proportional to variance^(-k) (k={p_comb.k:g})"
+        )
     else:
-        combination = "equal weights (0.5 / 0.5)"
+        combination = "Equal weights (0.5 / 0.5)"
 
-    logger.info("run settings:")
-    logger.info(f"    mode        : {mode}")
-    logger.info(f"    output      : {p_paths.out}"
+    logger.info("[run] Calculation settings")
+    logger.info(f"    Mode              : {mode}")
+    logger.info(f"    Output directory  : {p_paths.out}"
                 + (" (overwrite)" if p_paths.overwrite else ""))
-    logger.info(f"    processes   : {n_procs}")
-    logger.info(f"    geology     : {geology}")
-    logger.info(f"    terrain     : {os.path.basename(model_terrain.MODEL_RASTER)}")
-    logger.info(f"    combination : {combination}")
+    logger.info(f"    Processes         : {n_procs:,}")
+    logger.info(f"    Geology model     : {geology}")
+    logger.info(f"    Terrain raster    : {os.path.basename(model_terrain.MODEL_RASTER)}")
+    logger.info(f"    Model combination : {combination}")
 
 
 def _log_sites_summary(logger, sites):
-    """Log a short summary of the measured sites used as model input."""
-    logger.info(f"    {len(sites):,} sites")
+    """Summarize input Vs30 records by source before category assignment."""
+    labels = {
+        "nshm": "NSHM",
+        "nzgd_sw": "NZGD surface wave",
+        "cptspt": "CPT/SPT-inferred",
+    }
+    logger.info(f"    Total records     : {len(sites):,}")
     for source, sub in sites.groupby("source"):
         logger.info(
-            f"    {source:<8}: {len(sub):>7,} sites, vs30 median "
-            f"{sub.vs30.median():.0f} m/s (range {sub.vs30.min():.0f}"
-            f"-{sub.vs30.max():.0f})"
+            f"    {labels.get(source, source):<18}: {len(sub):>7,} records | Median Vs30 "
+            f"{sub.vs30.median():.0f} m/s | Range {sub.vs30.min():.0f}"
+            f"-{sub.vs30.max():.0f} m/s"
         )
 
 
@@ -192,12 +200,12 @@ def run_vs30calc(
         Number of processes to use.
     """
     logging.basicConfig(
-        format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+        format="%(asctime)s %(levelname)s %(name)s | %(message)s",
         level=logging.INFO,
     )
     logger = logging.getLogger(__name__)
     run_start = time.time()
-    logger.info("Running Vs30Calc")
+    logger.info("New Zealand Vs30 model")
     _log_run_settings(logger, p_paths, p_grid, p_ll, p_geol, p_comb, n_procs)
 
     # -----------------------------------------------------------------
@@ -214,7 +222,7 @@ def run_vs30calc(
     # Input locations
     # -----------------------------------------------------------------
     if p_ll is not None:
-        logger.info("loading locations...")
+        logger.info("[input] Loading prediction locations...")
         start_time = time.time()
         table = pd.read_csv(
             p_ll.ll_path,
@@ -230,14 +238,14 @@ def run_vs30calc(
         )
         table_points = table[["easting", "northing"]].values
         logger.info(
-            f"    {len(table):,} locations, "
-            f"took: {log_utils.format_duration(time.time() - start_time)}"
+            f"    {len(table):,} prediction locations | "
+            f"Elapsed time: {log_utils.format_duration(time.time() - start_time)}"
         )
 
     # -----------------------------------------------------------------
     # Measured sites
     # -----------------------------------------------------------------
-    logger.info("loading Vs30...")
+    logger.info("[input] Loading measurement-based and inferred Vs30 records...")
     measured_sites = sites_load.load_vs()
     measured_sites_points = np.column_stack(
         (measured_sites.easting.values, measured_sites.northing.values)
@@ -261,14 +269,14 @@ def run_vs30calc(
 
         def took(start):
             logger.info(
-                f"{tag}     took: {log_utils.format_duration(time.time() - start)}"
+                f"{tag} Elapsed time: {log_utils.format_duration(time.time() - start)}"
             )
 
         # -------------------------------------------------------------
         # Model update: category model from measured sites, then
         # model values at the measured sites
         # -------------------------------------------------------------
-        logger.info(f"{tag} model update...")
+        logger.info(f"{tag} Assigning categories, fitting category statistics and evaluating measured sites...")
         start_time = time.time()
 
         measured_sites[f"{model_setup.letter}id"] = model_module.model_id(
@@ -299,7 +307,7 @@ def run_vs30calc(
         # Point mode
         # -------------------------------------------------------------
         if p_ll is not None:
-            logger.info(f"{tag} model points...")
+            logger.info(f"{tag} Evaluating baseline predictions at requested locations...")
             start_time = time.time()
 
             table[f"{model_setup.letter}id"] = model_module.model_id(table_points)
@@ -321,7 +329,7 @@ def run_vs30calc(
             # ---------------------------------------------------------
             # MVN update at points
             # ---------------------------------------------------------
-            logger.info(f"{tag} mvn points...")
+            logger.info(f"{tag} Applying MVN conditioning at requested locations...")
             start_time = time.time()
 
             if n_procs == 1:
@@ -352,14 +360,14 @@ def run_vs30calc(
         # Raster mode
         # -------------------------------------------------------------
         else:
-            logger.info(f"{tag} model map...")
+            logger.info(f"{tag} Generating the baseline Vs30 grid...")
             start_time = time.time()
             tiffs.append(
                 model_module.model_val_map(p_paths, p_grid, model_table, model_setup)
             )
             took(start_time)
 
-            logger.info(f"{tag} mvn map...")
+            logger.info(f"{tag} Applying MVN conditioning to the prediction grid...")
             start_time = time.time()
             tiffs_mvn.append(
                 mvn.mvn_tiff(p_paths.out, model_setup.name, measured_sites, n_procs)
@@ -369,7 +377,7 @@ def run_vs30calc(
     # -----------------------------------------------------------------
     # Combine geology and terrain
     # -----------------------------------------------------------------
-    logger.info("combining geology and terrain...")
+    logger.info("[combine] Combining geology and terrain (baseline and MVN)...")
     start_time = time.time()
 
     if p_ll is not None:
@@ -391,7 +399,7 @@ def run_vs30calc(
             p_paths.out, "combined_mvn.tif", p_grid, p_comb, *tiffs_mvn
         )
 
-    logger.info(f"    took: {log_utils.format_duration(time.time() - start_time)}")
+    logger.info(f"[combine] Elapsed time: {log_utils.format_duration(time.time() - start_time)}")
 
     # -----------------------------------------------------------------
     # Save outputs
@@ -419,7 +427,7 @@ def run_vs30calc(
         )
 
     logger.info(
-        f"complete. total: {log_utils.format_duration(time.time() - run_start)}"
+        f"[run] Calculation complete | Total elapsed time: {log_utils.format_duration(time.time() - run_start)}"
     )
 
 

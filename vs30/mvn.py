@@ -323,8 +323,8 @@ def mvn_tiff(out_dir, model_name, sites, nproc=1):
                 # rough: blocks differ in cost, so ETA assumes the average rate
                 eta = elapsed / i * (n_jobs - i)
                 logger.info(
-                    f"[{model_name}]     mvn: {i}/{n_jobs} blocks ({i / n_jobs:.0%}), "
-                    f"elapsed {format_duration(elapsed)}, ETA {format_duration(eta)}"
+                    f"[{model_name}] MVN progress: {i:,}/{n_jobs:,} raster blocks ({i / n_jobs:.0%}) | "
+                    f"Elapsed {format_duration(elapsed)} | ETA {format_duration(eta)}"
                 )
                 next_report += 0.1
 
