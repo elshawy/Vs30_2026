@@ -128,158 +128,36 @@ Missing CSV values are written as `NA`.
 
 ## Input data
 
-The package reads prepared inputs from [vs30/data](vs30/data/). Profile
-screening, conversion of CPT and SPT measurements to shear-wave velocity,
-and extrapolation of shallow profiles to 30 m take place before this workflow.
+Prepared inputs are read from [vs30/data](vs30/data/):
 
-### Vs30 records
+- `Vs30_DATA/`: Vs30 records (measurement-based and CPT/SPT-inferred), each
+  with WGS84 coordinates, Vs30 in m/s and a record-specific σlnVs30. See
+  [sites_load.py](vs30/sites_load.py) for the required columns.
+- `QMAP/`: geology category polygons (Heron, 2023).
+- `IWAHASHIYAMAZAKI22.tif`: terrain categories (Iwahashi and Yamazaki, 2022).
+- `slope.tif`: slope raster used by the hybrid geology model.
+- `qgis_points.qgz`, `qgis_rasters.qgz`: QGIS templates copied to the output.
 
-[sites_load.py](vs30/sites_load.py) reads three files from
-[Vs30_DATA](vs30/data/Vs30_DATA/).
-
-| File | Source code | Weighting group |
-|---|---|---|
-| `Vs30_NSHM_trim.csv` | `nshm` | Measurement-based |
-| `Vs30_NZGD_SW.csv` | `nzgd_sw` | Measurement-based, surface-wave measurements |
-| `Vs30_CPTSPT_trim.csv` | `cptspt` | CPT-inferred for `type=1`, SPT-inferred for `type=2` |
-
-Required column names are case-insensitive.
-
-| Column | Meaning |
-|---|---|
-| `Station` | Input record identifier |
-| `Longitude`, `Latitude` | WGS84 coordinates in decimal degrees (EPSG:4326) |
-| `Vs30` | Measurement-based or inferred Vs30 in m/s |
-| `sigma_lnVs30` | Record-specific standard deviation of ln(Vs30) |
-| `Q` | Quality code retained for reporting |
-| `type` | Required only for the CPT/SPT file, with numeric values 1 or 2 |
-
-The loader converts coordinates to NZTM2000 for spatial calculations and
-copies `sigma_lnVs30` directly to `uncertainty`. It does not assign
-uncertainties or exclude records based on `Q`. The standard workflow loads
-the CPT/SPT file without spatial downsampling. Record counts may exceed the
-number of distinct locations.
-
-### Spatial inputs
-
-| Path relative to `vs30/data/` | Purpose |
-|---|---|
-| `QMAP/NZL_GNS_Classified_Polygons.*` | Classified New Zealand QMAP polygons (Heron, 2023), with category field `gid` |
-| `IWAHASHIYAMAZAKI22.tif` | Terrain categories from Iwahashi and Yamazaki (2022) |
-| `slope.tif` | Source slope raster for the hybrid geology model |
-| `qgis_points.qgz`, `qgis_rasters.qgz` | QGIS templates for point and grid outputs |
-| `archive/` | Split spatial data archives and their manifest |
+Profile screening and the conversion of CPT and SPT data to Vs30 take place
+before this workflow.
 
 ## Method
 
-### 1. Assign geology and terrain categories
+1. **Categories.** Each record and prediction location is assigned a geology
+   category and a terrain category from its location.
+2. **Category models.** For each category, Vs30 and σlnVs30 are estimated from
+   the records in it, weighting each record by its uncertainty and its source.
+3. **Baseline predictions.** The geology model can make Vs30 depend on slope
+   within selected categories (hybrid model). The terrain model uses the
+   category values directly.
+4. **Spatial conditioning.** Each model is updated towards nearby records with
+   a multivariate normal (MVN) update, using the residuals at the records.
+5. **Combination.** Geology and terrain predictions are combined in log space,
+   by default with inverse-variance weights. The combined σlnVs30 includes the
+   spread between the two models.
 
-For input records and requested points, assign the geology category from
-the intersecting QMAP polygon and the terrain category from the source
-raster cell containing the location. For grid predictions, rasterize the
-geology polygons and resample the terrain raster onto the same NZTM2000
-grid using nearest-neighbor resampling.
-
-### 2. Estimate category-specific Vs30 and variability
-
-[model.py](vs30/model.py) fits each geology and terrain category separately.
-Records used in a category must have a positive category ID, a positive
-Vs30, and a positive input uncertainty, all finite.
-
-For record $i$ in source group $g$, let $u_i$ denote the supplied standard
-deviation of ln(Vs30) and $n_g$ the number of eligible records from that
-group in the current category. The record weight is
-
-$$
-w_i = \frac{1}{u_i^2}\frac{p_g}{n_g+\alpha}, \qquad \alpha=3.
-$$
-
-The source factors $p_g$ are 0.50 for measurement-based records, 0.25 for
-CPT and 0.25 for SPT. NSHM and NZGD surface-wave records share one group.
-The resulting contribution of each group depends on both its sample count
-and the uncertainties of its records.
-
-With $y_i = \ln(V_{s30,i})$, the category estimate is the weighted geometric
-mean, $\exp(\mu)$, where
-
-$$
-\mu = \frac{\sum_i w_i y_i}{\sum_i w_i}, \qquad
-\sigma = \sqrt{\frac{\sum_i w_i (y_i-\mu)^2}{\sum_i w_i}}.
-$$
-
-Here $\sigma$ describes the spread of log Vs30 across records within the
-category. It is distinct from the standard error of the category mean.
-Categories with one to three eligible records use a fallback log standard
-deviation of 0.5 before any slope-related adjustment.
-
-### 3. Evaluate the baseline models
-
-**Geology.** By default, [model_geology.py](vs30/model_geology.py) uses
-predefined slope relationships for the 14 categories in `HYBRID_VS30`.
-It interpolates ln(Vs30) linearly against ln(slope) and uses the endpoint
-values outside the tabulated slope range. It multiplies the corresponding
-category standard deviations by the factors in `HYBRID_SRF`. Other categories
-retain their category estimates, subject to the hybrid-mode cap of 1,500 m/s
-on geology predictions.
-
-Input records and requested points use the original slope raster. Grid mode
-samples slope at grid cell centers. Where a hybrid geology cell lacks slope,
-the grid workflow uses the nearest valid grid slope if it lies within 2 km.
-This gap filling applies only to the grid. A point prediction can therefore
-differ from the value of the grid cell containing that point, particularly
-near the coast.
-
-**Terrain.** [model_terrain.py](vs30/model_terrain.py) looks up the fitted
-terrain category parameters. At prediction time, TID 12 uses TID 11
-parameters. The reported terrain ID retains the source classification.
-
-### 4. Condition each model on nearby Vs30 records
-
-[mvn.py](vs30/mvn.py) applies MVN conditioning separately to the geology
-and terrain models. For each input record, the residual is
-
-$$
-r_i=\ln(V_{s30,i}^{\mathrm{data}})-\ln(V_{s30,i}^{\mathrm{model}}).
-$$
-
-The update uses these unstandardized log residuals. Spatial correlation
-parameters are specified in the code and are not fitted during a map run.
-
-The search includes records within 10 km, up to the distance of the 500th
-nearest available record, including ties. For each pair of locations,
-the covariance combines distance decay with a reduction factor based on
-the difference between the two baseline log predictions:
-
-$$
-K_{ij}=\sigma_i\sigma_j
-\exp\left(-\frac{\max(h_{ij},0.1)}{\phi}\right)
-\exp\left(-2|\mu_i-\mu_j|\right).
-$$
-
-Here $h_{ij}$ is separation in meters, $\mu_i$ is the baseline log prediction,
-and $\sigma_i$ is its model log standard deviation. The exponential
-correlation length $\phi$ is **439 m for geology** and **1,199 m for terrain**.
-The covariance reduction factor applies to observation–observation and
-prediction–observation pairs. The default update adds $u_i^2$ to each
-observation diagonal entry to account for input uncertainty.
-
-### 5. Combine the two models
-
-The workflow combines the baseline predictions and the conditioned
-predictions separately. For model $j$ (geology or terrain), the default
-weighting uses $k=1$, giving inverse-variance weights in log space:
-
-$$
-a_j=\frac{(\sigma_j^2)^{-k}}{\sum_l(\sigma_l^2)^{-k}}, \qquad
-\mu_c=\sum_j a_j\mu_j.
-$$
-
-The reported combined Vs30 is $\exp(\mu_c)$. The combined variance includes
-the variance within each model and the spread between the two predictions:
-
-$$
-\sigma_c^2=\sum_j a_j\left[\sigma_j^2+(\mu_j-\mu_c)^2\right].
-$$
+Model parameters are set in the code: see the modules listed under
+[Repository layout](#repository-layout).
 
 ## Command-line options
 
