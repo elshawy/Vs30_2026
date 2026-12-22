@@ -361,9 +361,8 @@ def weighted_category_model(sites, idcol, min_sigma=0.5):
         eff_count = len(subset)
 
         if eff_count > 3:
-            # Model uncertainty is rigorously quantified through the standard deviation 
-            # of the within-borehole bias in the log-domain. The term (ln_v - ln_mean) 
-            # explicitly captures this bias for robust regional spatial characterization.
+            # Calculate the weighted standard deviation of ln(Vs30)
+            # across observations within the current category.
             sigma = np.sqrt(
                 np.average((ln_v - ln_mean) ** 2, weights=w)
             )
